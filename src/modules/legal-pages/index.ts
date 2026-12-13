@@ -12,5 +12,6 @@ export default Module(LEGAL_MODULE, {
 })
 
 export * from "./templates"
+export * from "./utils"
 export { default as LegalModuleService } from "./service"
 export { default as LegalPage } from "./models/legal-page"

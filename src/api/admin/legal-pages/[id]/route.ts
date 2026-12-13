@@ -1,109 +1,95 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { LEGAL_MODULE } from "../../../../index"
+import { MedusaError } from "@medusajs/framework/utils"
+import {
+  LEGAL_MODULE,
+  LegalModuleService,
+  normalizeLocale,
+  normalizeSlug,
+} from "../../../../index"
+import { UpdateLegalPageInput } from "../../../validators"
 
 // Why: Admin API endpoints allowing store managers to retrieve, edit, and delete individual legal documents.
-// Tricky logic: When updating the slug, we check for conflicting duplicate slugs excluding the current record's ID
-// so a user can safely save without false-positive uniqueness constraint collisions.
+// Tricky logic: `retrieveLegalPage` throws `MedusaError(NOT_FOUND)` in Medusa v2 when an ID does not exist;
+// letting Medusa's Express 5 error middleware handle it ensures clients receive HTTP 404 instead of 500.
 // TODO: Save historical snapshot of content for legal auditing and dispute defense.
-export async function GET(
-  req: MedusaRequest,
-  res: MedusaResponse
-) {
-  const legalService = req.scope.resolve(LEGAL_MODULE) as any
+export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  const legalService = req.scope.resolve<LegalModuleService>(LEGAL_MODULE)
   const { id } = req.params
 
-  try {
-    const page = await legalService.retrieveLegalPage(id)
-    if (!page) {
-      return res.status(404).json({ message: `Legal page '${id}' not found` })
-    }
+  const page = await legalService.retrieveLegalPage(id)
 
-    res.json({
-      legal_page: page,
-    })
-  } catch (error: any) {
-    res.status(500).json({
-      message: "Failed to retrieve legal page",
-      error: error.message,
-    })
-  }
+  res.json({
+    legal_page: page,
+  })
 }
 
 export async function POST(
-  req: MedusaRequest,
+  req: MedusaRequest<UpdateLegalPageInput>,
   res: MedusaResponse
 ) {
-  const legalService = req.scope.resolve(LEGAL_MODULE) as any
+  const legalService = req.scope.resolve<LegalModuleService>(LEGAL_MODULE)
   const { id } = req.params
-  const body = req.body as any
+  const body = req.validatedBody
 
-  try {
-    const existing = await legalService.retrieveLegalPage(id)
-    if (!existing) {
-      return res.status(404).json({ message: `Legal page '${id}' not found` })
-    }
+  const existing = await legalService.retrieveLegalPage(id)
 
-    const updateData: Record<string, any> = {}
+  const updateData: Record<string, unknown> = {}
 
-    if (body.title !== undefined) updateData.title = String(body.title).trim()
-    if (body.content !== undefined) updateData.content = String(body.content)
-    if (body.locale !== undefined) updateData.locale = String(body.locale).toLowerCase().trim()
-    if (typeof body.is_published === "boolean") updateData.is_published = body.is_published
-    if (body.version !== undefined) updateData.version = String(body.version).trim()
-    if (body.metadata !== undefined) updateData.metadata = body.metadata
+  if (body.title !== undefined) updateData.title = body.title.trim()
+  if (body.content !== undefined) updateData.content = body.content
+  if (body.locale !== undefined) updateData.locale = normalizeLocale(body.locale, existing.locale)
+  if (body.is_published !== undefined) updateData.is_published = body.is_published
+  if (body.version !== undefined) updateData.version = body.version.trim()
+  if (body.metadata !== undefined) updateData.metadata = body.metadata
 
-    const targetSlug = body.slug !== undefined
-      ? String(body.slug).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "")
-      : existing.slug
-    const targetLocale = body.locale !== undefined
-      ? String(body.locale).toLowerCase().trim()
+  const targetSlug =
+    body.slug !== undefined ? normalizeSlug(body.slug) : existing.slug
+  const targetLocale =
+    body.locale !== undefined
+      ? normalizeLocale(body.locale, existing.locale)
       : existing.locale
 
-    // Why: Disallow collision only if both slug and locale match another existing record
-    // Tricky logic: Enables renaming locales or changing slugs without blocking distinct translations.
-    if (targetSlug !== existing.slug || targetLocale !== existing.locale) {
-      const conflict = await legalService.listLegalPages({ slug: targetSlug, locale: targetLocale })
-      if (conflict.length > 0 && conflict[0].id !== id) {
-        return res.status(409).json({
-          message: `A page with slug '${targetSlug}' and locale '${targetLocale}' already exists.`,
-        })
-      }
-      updateData.slug = targetSlug
-    }
-
-    const updated = await legalService.updateLegalPages({
-      id,
-      ...updateData,
-    })
-
-    res.json({
-      legal_page: updated,
-    })
-  } catch (error: any) {
-    res.status(500).json({
-      message: "Failed to update legal page",
-      error: error.message,
-    })
+  if (!targetSlug) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "Slug must contain at least one alphanumeric character."
+    )
   }
+
+  // Why: Disallow collision only if both slug and locale match a different existing record.
+  if (targetSlug !== existing.slug || targetLocale !== existing.locale) {
+    const conflict = await legalService.listLegalPages({
+      slug: targetSlug,
+      locale: targetLocale,
+    })
+    if (conflict.length > 0 && conflict[0].id !== id) {
+      return res.status(409).json({
+        message: `A page with slug '${targetSlug}' and locale '${targetLocale}' already exists.`,
+      })
+    }
+    updateData.slug = targetSlug
+  }
+
+  const updated = await legalService.updateLegalPages({
+    id,
+    ...updateData,
+  })
+
+  res.json({
+    legal_page: updated,
+  })
 }
 
-export async function DELETE(
-  req: MedusaRequest,
-  res: MedusaResponse
-) {
-  const legalService = req.scope.resolve(LEGAL_MODULE) as any
+export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
+  const legalService = req.scope.resolve<LegalModuleService>(LEGAL_MODULE)
   const { id } = req.params
 
-  try {
-    await legalService.deleteLegalPages([id])
-    res.json({
-      id,
-      deleted: true,
-    })
-  } catch (error: any) {
-    res.status(500).json({
-      message: "Failed to delete legal page",
-      error: error.message,
-    })
-  }
+  // Why: Verify the record exists before deleting so invalid IDs return 404 instead of silent 200.
+  await legalService.retrieveLegalPage(id)
+  await legalService.deleteLegalPages([id])
+
+  res.json({
+    id,
+    deleted: true,
+  })
 }
