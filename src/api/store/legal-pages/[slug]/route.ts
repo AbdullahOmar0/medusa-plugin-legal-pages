@@ -10,9 +10,12 @@ import { LEGAL_MODULE, LegalModuleService } from "../../../../index"
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const legalService = req.scope.resolve<LegalModuleService>(LEGAL_MODULE)
   const { slug } = req.params
+  // Why: Read `req.locale` as fallback because Medusa's built-in `applyLocale` middleware moves
+  // `?locale=` / `x-medusa-locale` to `req.locale` and deletes `req.query.locale` on `/store` routes.
   const localeQuery =
     (req.validatedQuery?.locale as string | undefined) ||
     (req.query?.locale as string | undefined) ||
+    (req.locale as string | undefined) ||
     undefined
 
   const page = await legalService.getBySlug(slug, localeQuery)

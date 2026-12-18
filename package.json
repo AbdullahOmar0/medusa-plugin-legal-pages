@@ -1,6 +1,6 @@
 {
   "name": "medusa-plugin-legal-pages",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Compliance and legal pages management (AGB, Terms & Conditions, Privacy Policy, Impressum) for Medusa v2 with an interactive Admin Dashboard UI, public Store APIs, and multilingual support.",
   "author": "Abdullah Omar <proxdui@gmail.com>",
   "license": "MIT",
@@ -60,6 +60,7 @@
     "build": "medusa plugin:build",
     "watch": "medusa plugin:develop",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.admin.json --noEmit",
+    "test": "node --test tests/**/*.test.mjs",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {

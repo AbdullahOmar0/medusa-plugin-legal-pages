@@ -76,7 +76,9 @@ npx medusa db:migrate
 
 ## 📡 Store API Reference
 
-The plugin provides public endpoints for web storefronts and mobile apps:
+The plugin provides public endpoints for web storefronts and mobile apps.
+
+> **Locale resolution:** Both endpoints support the `?locale=<code>` query parameter as well as Medusa's standard `x-medusa-locale` request header (e.g. `x-medusa-locale: de` or `x-medusa-locale: ckb`). If both are sent, `?locale=` takes precedence. Invalid locale values are rejected with HTTP `400`.
 
 ### 1. List All Published Legal Pages
 ```http
